@@ -369,11 +369,9 @@ body::before{
   width:236px;
   border-radius:20px;
   overflow:hidden;
-  background:rgba(255,255,255,.055);
+  background:rgba(255,255,255,.08);
   border:1px solid rgba(255,255,255,.13);
-  backdrop-filter:blur(8px);
-  -webkit-backdrop-filter:blur(8px);
-  box-shadow:0 14px 40px rgba(0,0,0,.42);
+  box-shadow:0 10px 26px rgba(0,0,0,.38);
   scroll-snap-align:center;
   transition:transform .35s ease,box-shadow .35s ease;
   pointer-events:none; /* 避免拖动时触发内部交互 */
@@ -528,8 +526,6 @@ body::before{
   border-radius:50%;
   border:1px solid rgba(160,200,255,.45);
   background:linear-gradient(135deg,rgba(90,140,255,.32),rgba(180,120,255,.32));
-  backdrop-filter:blur(8px);
-  -webkit-backdrop-filter:blur(8px);
   color:#fff;
   font-size:20px;
   line-height:1;
@@ -618,16 +614,16 @@ body::before{
       <!-- 相册照片：photos/1.jpg ~ photos/4.jpg，按 1、2、3、4 从左到右排列。
            照片和本网页在同一文件夹的 photos 子目录里，整个文件夹一起发即可。 -->
       <article class="card" style="--c1:#ff9a9e;--c2:#fad0c4;">
-        <div class="ph"><img src="photos/1.jpg" alt=""></div>
+        <div class="ph"><img src="photos/1.jpg" alt="" loading="lazy" decoding="async"></div>
       </article>
       <article class="card" style="--c1:#a1c4fd;--c2:#c2e9fb;">
-        <div class="ph"><img src="photos/2.jpg" alt=""></div>
+        <div class="ph"><img src="photos/2.jpg" alt="" loading="lazy" decoding="async"></div>
       </article>
       <article class="card" style="--c1:#84fab0;--c2:#8fd3f4;">
-        <div class="ph"><img src="photos/3.jpg" alt=""></div>
+        <div class="ph"><img src="photos/3.jpg" alt="" loading="lazy" decoding="async"></div>
       </article>
       <article class="card" style="--c1:#ffecd2;--c2:#fcb69f;">
-        <div class="ph"><img src="photos/4.jpg" alt=""></div>
+        <div class="ph"><img src="photos/4.jpg" alt="" loading="lazy" decoding="async"></div>
       </article>
     </div>
     <p class="gallery-hint">← 滑动 / 按住拖动 查看 →</p>
@@ -683,13 +679,21 @@ body::before{
   function resize() {
     W = window.innerWidth;
     H = window.innerHeight;
-    [[bgCanvas, bgCtx], [fxCanvas, fxCtx]].forEach(([c, ctx]) => {
-      c.width = Math.round(W * DPR);
-      c.height = Math.round(H * DPR);
-      c.style.width = W + 'px';
-      c.style.height = H + 'px';
-      ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    });
+
+    // 背景星空用 1x：星点很小，1x 足够，省一半以上填充开销
+    bgCanvas.width = Math.round(W);
+    bgCanvas.height = Math.round(H);
+    bgCanvas.style.width = W + 'px';
+    bgCanvas.style.height = H + 'px';
+    bgCtx.setTransform(1, 0, 0, 1, 0, 0);
+
+    // 特效层保持 DPR，烟花更清晰
+    fxCanvas.width = Math.round(W * DPR);
+    fxCanvas.height = Math.round(H * DPR);
+    fxCanvas.style.width = W + 'px';
+    fxCanvas.style.height = H + 'px';
+    fxCtx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
     initStars();
   }
 
@@ -698,7 +702,7 @@ body::before{
      ================================================== */
   let stars = [];
   function initStars() {
-    const n = Math.min(Math.round(W * H / 6500), 320);
+    const n = Math.min(Math.round(W * H / 9000), 150);
     stars = [];
     for (let i = 0; i < n; i++) {
       stars.push({
@@ -1117,19 +1121,30 @@ body::before{
      4. 主循环
      ================================================== */
   let lastT = performance.now();
+  let fxHadContent = false;
+  let starTick = 0;
   function loop(now) {
     const dt = Math.min((now - lastT) / 1000, 0.05);
     lastT = now;
 
-    drawStars(now);
+    // 星空按一半帧率刷新，省性能
+    if ((starTick++ & 1) === 0) drawStars(now);
 
-    fxCtx.clearRect(0, 0, W, H);
-    updatePetals(dt);
-    updateSnow(dt);
-    updateHearts(dt);
-    fxCtx.globalCompositeOperation = 'lighter';
-    updateFireworks(dt);
-    fxCtx.globalCompositeOperation = 'source-over';
+    const fxActive = fireworksOn || petalsOn || snowOn ||
+      rockets.length > 0 || particles.length > 0 ||
+      petals.length > 0 || snows.length > 0 || hearts.length > 0;
+
+    // 特效层没有内容时跳过整屏清屏与更新（相册页最明显）
+    if (fxActive || fxHadContent) {
+      fxCtx.clearRect(0, 0, W, H);
+      updatePetals(dt);
+      updateSnow(dt);
+      updateHearts(dt);
+      fxCtx.globalCompositeOperation = 'lighter';
+      updateFireworks(dt);
+      fxCtx.globalCompositeOperation = 'source-over';
+    }
+    fxHadContent = fxActive;
 
     requestAnimationFrame(loop);
   }
